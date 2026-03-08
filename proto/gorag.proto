@@ -1,0 +1,110 @@
+syntax = "proto3";
+
+package gorag;
+
+option go_package = "github.com/DotNetAge/gorag-server/proto";
+
+// GoRAG Service
+service GoRAGService {
+    // Health check
+    rpc Health(HealthRequest) returns (HealthResponse);
+    
+    // Indexing
+    rpc IndexFile(IndexFileRequest) returns (IndexResponse);
+    rpc IndexDirectory(IndexDirectoryRequest) returns (IndexDirectoryResponse);
+    
+    // Query
+    rpc Query(QueryRequest) returns (QueryResponse);
+    rpc Chat(ChatRequest) returns (ChatResponse);
+    
+    // Collections
+    rpc ListCollections(ListCollectionsRequest) returns (ListCollectionsResponse);
+    rpc DeleteCollection(DeleteCollectionRequest) returns (DeleteCollectionResponse);
+}
+
+// Messages
+
+message HealthRequest {}
+
+message HealthResponse {
+    string status = 1;
+    int64 timestamp = 2;
+}
+
+// Index messages
+message IndexFileRequest {
+    string path = 1;
+    string collection = 2;
+}
+
+message IndexDirectoryRequest {
+    string path = 1;
+    bool recursive = 2;
+    repeated string patterns = 3;
+    string collection = 4;
+}
+
+message IndexResponse {
+    string message = 1;
+    int32 chunks = 2;
+}
+
+message IndexDirectoryResponse {
+    string message = 1;
+    int32 files = 2;
+    int32 chunks = 3;
+}
+
+// Query messages
+message QueryRequest {
+    string query = 1;
+    int32 top_k = 2;
+    string collection = 3;
+    bool with_sources = 4;
+}
+
+message Source {
+    string document = 1;
+    double score = 2;
+    string content = 3;
+}
+
+message QueryResponse {
+    string answer = 1;
+    repeated Source sources = 2;
+}
+
+// Chat messages
+message Message {
+    string role = 1;
+    string content = 2;
+}
+
+message ChatRequest {
+    string query = 1;
+    repeated Message history = 2;
+    string collection = 3;
+    double temperature = 4;
+    int32 max_tokens = 5;
+}
+
+message ChatResponse {
+    string answer = 1;
+    repeated Source sources = 2;
+}
+
+// Collection messages
+message ListCollectionsRequest {}
+
+message ListCollectionsResponse {
+    repeated string collections = 1;
+}
+
+message DeleteCollectionRequest {
+    string name = 1;
+}
+
+message DeleteCollectionResponse {
+    string message = 1;
+    string name = 2;
+}
