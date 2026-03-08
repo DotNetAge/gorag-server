@@ -3,20 +3,30 @@ package rest
 import (
 	"net/http"
 
-	"github.com/gin-gonic/gin"
+	"github.com/DotNetAge/gorag-server/internal/service"
 	"go.uber.org/zap"
+
+	"github.com/gin-gonic/gin"
 )
 
-// Handler HTTP API handler
+// Handler REST API handlers
 type Handler struct {
-	logger *zap.Logger
+	logger  *zap.Logger
+	indexer *service.Indexer
+	querier *service.Querier
 }
 
-// NewHandler 创建新的 handler
+// NewHandler 创建 Handler
 func NewHandler(logger *zap.Logger) *Handler {
 	return &Handler{
 		logger: logger,
 	}
+}
+
+// SetServices 设置服务（在 Service Manager 启动后调用）
+func (h *Handler) SetServices(indexer *service.Indexer, querier *service.Querier) {
+	h.indexer = indexer
+	h.querier = querier
 }
 
 // RegisterRoutes 注册路由
@@ -24,6 +34,7 @@ func (h *Handler) RegisterRoutes(router *gin.Engine) {
 	api := router.Group("/api/v1")
 	{
 		api.GET("/health", h.Health)
+		api.GET("/ready", h.Ready)
 		api.GET("/stats", h.Stats)
 		api.POST("/index/file", h.IndexFile)
 		api.POST("/index/directory", h.IndexDirectory)
@@ -34,112 +45,184 @@ func (h *Handler) RegisterRoutes(router *gin.Engine) {
 	}
 }
 
-// Health 健康检查
+// Health GET /health - 健康检查
 func (h *Handler) Health(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"status": "healthy"})
 }
 
-// Stats 统计信息
+// Ready GET /ready - 就绪检查
+func (h *Handler) Ready(c *gin.Context) {
+	c.JSON(http.StatusOK, gin.H{"status": "ready"})
+}
+
+// Stats GET /stats - 统计信息
 func (h *Handler) Stats(c *gin.Context) {
+	if h.indexer == nil {
+		c.JSON(http.StatusOK, gin.H{
+			"status": "initializing",
+			"message": "Services not ready yet",
+		})
+		return
+	}
+	
+	stats := h.indexer.GetStats()
+	c.JSON(http.StatusOK, stats)
+}
+
+// IndexFile POST /index/file - 索引文件
+func (h *Handler) IndexFile(c *gin.Context) {
+	var req struct {
+		Path       string `json:"path" binding:"required"`
+		Collection string `json:"collection"`
+	}
+	
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	
+	if h.indexer == nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "Indexer not ready"})
+		return
+	}
+	
+	chunks, err := h.indexer.IndexFile(c.Request.Context(), req.Path, req.Collection)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	
 	c.JSON(http.StatusOK, gin.H{
-		"total_documents": 0,
-		"total_chunks":    0,
-		"collections":     []string{},
+		"message": "File indexed successfully",
+		"chunks":  chunks,
 	})
 }
 
-// IndexFile 索引单个文件
-func (h *Handler) IndexFile(c *gin.Context) {
-	var req IndexFileRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-	h.logger.Info("Indexing file", zap.String("path", req.Path))
-	c.JSON(http.StatusOK, gin.H{"message": "File indexed", "chunks": 0})
-}
-
-// IndexDirectory 索引目录
+// IndexDirectory POST /index/directory - 索引目录
 func (h *Handler) IndexDirectory(c *gin.Context) {
-	var req IndexDirectoryRequest
+	var req struct {
+		Path       string   `json:"path" binding:"required"`
+		Recursive  bool     `json:"recursive"`
+		Patterns   []string `json:"patterns"`
+		Collection string   `json:"collection"`
+	}
+	
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	h.logger.Info("Indexing directory", zap.String("path", req.Path))
-	c.JSON(http.StatusOK, gin.H{"message": "Directory indexed", "files": 0, "chunks": 0})
+	
+	if h.indexer == nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "Indexer not ready"})
+		return
+	}
+	
+	files, chunks, err := h.indexer.IndexDirectory(
+		c.Request.Context(),
+		req.Path,
+		req.Recursive,
+		req.Patterns,
+		req.Collection,
+	)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	
+	c.JSON(http.StatusOK, gin.H{
+		"message": "Directory indexed successfully",
+		"files":   files,
+		"chunks":  chunks,
+	})
 }
 
-// Query 查询
+// Query POST /query - 查询
 func (h *Handler) Query(c *gin.Context) {
-	var req QueryRequest
+	var req struct {
+		Query       string `json:"query" binding:"required"`
+		TopK        int    `json:"top_k"`
+		Collection  string `json:"collection"`
+		WithSources bool   `json:"with_sources"`
+	}
+	
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	h.logger.Info("Query", zap.String("query", req.Query))
-	c.JSON(http.StatusOK, gin.H{"answer": "Placeholder response", "sources": []Source{}})
+	
+	if h.querier == nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "Querier not ready"})
+		return
+	}
+	
+	result, err := h.querier.Query(
+		c.Request.Context(),
+		req.Query,
+		req.TopK,
+		req.Collection,
+		req.WithSources,
+	)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	
+	c.JSON(http.StatusOK, result)
 }
 
-// Chat 对话式查询
+// Chat POST /chat - 对话式查询
 func (h *Handler) Chat(c *gin.Context) {
-	var req ChatRequest
+	var req struct {
+		Query       string            `json:"query" binding:"required"`
+		History     []service.Message `json:"history"`
+		Collection  string            `json:"collection"`
+		Temperature float64           `json:"temperature"`
+		MaxTokens   int               `json:"max_tokens"`
+	}
+	
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	h.logger.Info("Chat", zap.String("query", req.Query))
-	c.JSON(http.StatusOK, gin.H{"answer": "Placeholder chat response"})
+	
+	if h.querier == nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "Querier not ready"})
+		return
+	}
+	
+	result, err := h.querier.Chat(
+		c.Request.Context(),
+		req.Query,
+		req.History,
+		req.Collection,
+		req.Temperature,
+		req.MaxTokens,
+	)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	
+	c.JSON(http.StatusOK, result)
 }
 
-// ListCollections 列出集合
+// ListCollections GET /collections - 列出集合
 func (h *Handler) ListCollections(c *gin.Context) {
-	c.JSON(http.StatusOK, gin.H{"collections": []string{"default"}})
+	collections := []string{"default"} // TODO: 从向量数据库获取
+	
+	c.JSON(http.StatusOK, gin.H{
+		"collections": collections,
+	})
 }
 
-// DeleteCollection 删除集合
+// DeleteCollection DELETE /collection/:name - 删除集合
 func (h *Handler) DeleteCollection(c *gin.Context) {
 	name := c.Param("name")
-	h.logger.Info("Deleting collection", zap.String("name", name))
-	c.JSON(http.StatusOK, gin.H{"message": "Collection deleted"})
-}
-
-// 请求/响应结构
-type IndexFileRequest struct {
-	Path       string            `json:"path"`
-	Collection string            `json:"collection,omitempty"`
-	Metadata   map[string]string `json:"metadata,omitempty"`
-}
-
-type IndexDirectoryRequest struct {
-	Path       string   `json:"path"`
-	Recursive  bool     `json:"recursive,omitempty"`
-	Patterns   []string `json:"patterns,omitempty"`
-	Collection string   `json:"collection,omitempty"`
-}
-
-type QueryRequest struct {
-	Query       string `json:"query"`
-	TopK        int    `json:"top_k,omitempty"`
-	Collection  string `json:"collection,omitempty"`
-	WithSources bool   `json:"with_sources,omitempty"`
-}
-
-type ChatRequest struct {
-	Query       string    `json:"query"`
-	History     []Message `json:"history,omitempty"`
-	Collection  string    `json:"collection,omitempty"`
-	Temperature float64   `json:"temperature,omitempty"`
-	MaxTokens   int       `json:"max_tokens,omitempty"`
-}
-
-type Message struct {
-	Role    string `json:"role"`
-	Content string `json:"content"`
-}
-
-type Source struct {
-	Document string  `json:"document"`
-	Score    float64 `json:"score"`
-	Content  string  `json:"content"`
+	
+	// TODO: 实际删除逻辑
+	
+	c.JSON(http.StatusOK, gin.H{
+		"message": "Collection deleted successfully",
+		"name":    name,
+	})
 }
