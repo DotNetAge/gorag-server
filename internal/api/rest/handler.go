@@ -112,10 +112,10 @@ type IndexFileRequest struct {
 }
 
 type IndexDirectoryRequest struct {
-	Path      string   `json:"path"`
-	Recursive bool     `json:"recursive,omitempty"`
-	Patterns  []string `json:"patterns,omitempty"`
-	Collection string `json:"collection,omitempty"`
+	Path       string   `json:"path"`
+	Recursive  bool     `json:"recursive,omitempty"`
+	Patterns   []string `json:"patterns,omitempty"`
+	Collection string   `json:"collection,omitempty"`
 }
 
 type QueryRequest struct {
