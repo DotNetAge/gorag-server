@@ -1,0 +1,144 @@
+# GoRAG Server 默认配置
+
+server:
+  http:
+    port: 8080
+    timeout: 30
+    cert_file: ""
+    key_file: ""
+  
+  grpc:
+    port: 50051
+    max_recv_msg_size: 4194304  # 4MB
+  
+  cors:
+    enabled: true
+    allow_origins: ["*"]
+    allow_methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"]
+    allow_headers: ["Origin", "Content-Type", "Accept", "Authorization"]
+    allow_credentials: false
+  
+  rate_limit:
+    enabled: false
+    rps: 100
+    burst: 200
+
+# 向量数据库配置
+vectorstore:
+  type: qdrant  # qdrant, milvus, weaviate, pinecone, memory
+  
+  qdrant:
+    host: localhost
+    port: 6333
+    api_key: ""
+    collection: gorag-main
+    https: false
+  
+  # milvus:
+  #   host: localhost
+  #   port: 19530
+  #   username: root
+  #   password: Milvus
+  
+  # weaviate:
+  #   host: http://localhost:8080
+  #   scheme: http
+  #   api_key: ""
+  
+  # pinecone:
+  #   api_key: ${PINECONE_API_KEY}
+  #   environment: us-west1-gcp
+  #   project_name: default
+  
+  # memory:
+  #   max_size: 10000
+
+# 嵌入模型配置
+embedding:
+  provider: openai
+  model: text-embedding-3-small
+  api_key: ${OPENAI_API_KEY}
+  base_url: ""
+
+# LLM 配置
+llm:
+  provider: openai
+  model: gpt-4o-mini
+  api_key: ${OPENAI_API_KEY}
+  base_url: ""
+  temperature: 0.7
+  max_tokens: 2048
+
+# 解析器配置
+parsers:
+  enabled:
+    - markdown
+    - text
+    - pdf
+    - json
+    - yaml
+    - html
+    - xml
+    - python
+    - javascript
+    - go
+    - csv
+    - config
+    - log
+    - email
+    - dbschema
+    - java
+    - typescript
+  
+  disabled: []
+  
+  plugin_dir: ./plugins
+
+# 自动索引配置
+indexing:
+  # 监控目录列表
+  watch_dirs:
+    - path: /data/docs
+      recursive: true
+      patterns: ["*.md", "*.txt"]
+      exclude: ["node_modules", ".git", "__pycache__", ".DS_Store"]
+    
+    # - path: /data/knowledge-base
+    #   recursive: true
+    #   patterns: ["*.pdf", "*.docx", "*.pptx"]
+    #   exclude: []
+  
+  # 防抖间隔 (文件变化后等待多久开始索引)
+  debounce_interval: 2s
+  
+  # 批量索引大小
+  batch_size: 10
+  
+  # 并发数
+  concurrency: 4
+  
+  # Chunk 设置
+  chunk_size: 1000
+  chunk_overlap: 100
+
+# 日志配置
+logging:
+  level: info          # debug, info, warn, error
+  format: json         # json, text
+  output: stdout       # stdout, file
+  filepath: /var/log/gorag/server.log
+  max_size: 100        # MB
+  max_backups: 3
+  max_age: 30          # days
+
+# 监控配置
+monitoring:
+  prometheus:
+    enabled: true
+    port: 9090
+    path: /metrics
+  
+  tracing:
+    enabled: false
+    endpoint: http://localhost:14268/api/traces  # Jaeger endpoint
+    service: gorag-server
