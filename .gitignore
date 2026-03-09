@@ -47,3 +47,5 @@ plugins/*.so
 # Environment
 .env
 .env.local
+.docs
+.claude

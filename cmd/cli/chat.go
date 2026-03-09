@@ -20,7 +20,8 @@ var chatCmd = &cobra.Command{
 	Long:  `Start an interactive chat session with the knowledge base.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		fmt.Printf("💬 Entering chat mode (collection: %s)\n", chatCollection)
-		fmt.Println("Type 'exit' or 'quit' to end the session.\n")
+		fmt.Println("Type 'exit' or 'quit' to end the session.")
+		fmt.Println()
 		
 		scanner := bufio.NewScanner(os.Stdin)
 		

@@ -1,8 +1,8 @@
 package main
 
 import (
+	"context"
 	"fmt"
-	"os"
 
 	"github.com/spf13/cobra"
 )
@@ -22,12 +22,28 @@ var serveCmd = &cobra.Command{
 		fmt.Printf("   HTTP Port: %d\n", servePort)
 		fmt.Printf("   gRPC Port: %d\n", serveGRPCPort)
 		fmt.Printf("   Config: %s\n", configFile)
-		
-		// TODO: 实际启动逻辑
-		fmt.Println("✅ Server started (placeholder)")
-		
+
+		// 实际启动逻辑
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+
+		// 启动服务
+		if err := manager.Start(ctx); err != nil {
+			return fmt.Errorf("failed to start server: %w", err)
+		}
+
+		fmt.Println("✅ Server started successfully")
+
 		// 等待中断信号
-		select {}
+		waitForShutdown(ctx)
+
+		// 关闭服务
+		if err := manager.Shutdown(ctx); err != nil {
+			return fmt.Errorf("failed to shutdown server: %w", err)
+		}
+
+		fmt.Println("✅ Server stopped")
+		return nil
 	},
 }
 

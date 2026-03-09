@@ -1,5 +1,4 @@
 package main
-package main
 
 import (
 	"context"
@@ -90,6 +89,6 @@ func initLogger() (*zap.Logger, error) {
 	config := zap.NewProductionConfig()
 	config.OutputPaths = []string{"stdout"}
 	config.ErrorOutputPaths = []string{"stderr"}
-	
+
 	return config.Build()
 }

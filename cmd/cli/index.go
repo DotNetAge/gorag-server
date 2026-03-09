@@ -1,9 +1,12 @@
 package main
 
 import (
+	"context"
 	"fmt"
+	"os"
 	"path/filepath"
 
+	"github.com/DotNetAge/gorag/core"
 	"github.com/spf13/cobra"
 )
 
@@ -21,16 +24,47 @@ var indexCmd = &cobra.Command{
 	RunE: func(cmd *cobra.Command, args []string) error {
 		path := args[0]
 		absPath, _ := filepath.Abs(path)
-		
+
 		fmt.Printf("📚 Indexing...\n")
 		fmt.Printf("   Path: %s\n", absPath)
 		fmt.Printf("   Recursive: %v\n", indexRecursive)
 		fmt.Printf("   Patterns: %v\n", indexPatterns)
 		fmt.Printf("   Collection: %s\n", indexCollection)
-		
-		// TODO: 实际索引逻辑
-		fmt.Println("✅ Indexed successfully (placeholder)")
-		
+
+		// Get service from manager
+		svc := manager.GetService()
+		if svc == nil {
+			fmt.Println("   [error] Service not initialized")
+			return fmt.Errorf("service not initialized")
+		}
+
+		// Execute indexing
+		ctx := context.Background()
+
+		// Check if path is a directory
+		info, err := os.Stat(absPath)
+		if err != nil {
+			return fmt.Errorf("failed to stat path: %w", err)
+		}
+
+		if info.IsDir() && indexRecursive {
+			// Index directory
+			if err := svc.IndexDirectory(ctx, absPath); err != nil {
+				return fmt.Errorf("failed to index directory: %w", err)
+			}
+		} else {
+			// Index single file
+			source := core.Source{
+				Type: "", // Auto-detect from extension
+				Path: absPath,
+			}
+			if err := svc.Index(ctx, source); err != nil {
+				return fmt.Errorf("failed to index file: %w", err)
+			}
+		}
+
+		fmt.Println("✅ Indexed successfully")
+
 		return nil
 	},
 }
